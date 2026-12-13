@@ -22,8 +22,9 @@
 
 // Neustart-Schleife bei leerem Akku: Display und Kamera ziehen beim Start so viel Strom,
 // dass die Spannung einbricht und der ESP32 neu startet (Display flackert, der Akku lädt
-// kaum). Jeder Start nach einem Spannungs-Reset zählt im Flash mit; nach 5 s Betrieb wird
-// der Zähler gelöscht. Brownout oder drei abgebrochene Starts in Folge: aus, ohne Display
+// kaum). Jeder Start nach einem Spannungs-Reset zählt im Flash mit; 2 s nach dem Start
+// (Display und Kamera laufen dann) wird der Zähler gelöscht. Kurz genug, dass Ein- und
+// Ausschalten mit einem Schalter in der Akkuleitung nicht als Schleife zählt. Brownout oder drei abgebrochene Starts in Folge: aus, ohne Display
 // und Kamera, bis nach dem Laden jemand die AI-Taste klickt.
 static constexpr uint8_t kMaxFailedBoots = 3;
 static bool g_bootCounted = false;
@@ -46,7 +47,7 @@ static void bootGuard(esp_reset_reason_t reason) {
 }
 
 static void bootGuardDone() {
-  if (!g_bootCounted || millis() < 5000) return;
+  if (!g_bootCounted || millis() < 2000) return;
   g_bootCounted = false;
   Preferences p;
   if (p.begin("boot", false)) {
