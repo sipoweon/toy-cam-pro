@@ -39,6 +39,9 @@ void setSpeaker(bool on);          // Lautsprecher-Verstärker (sonst stumm)
 // lightSleep: leichter Schlaf statt Tiefschlaf, damit auch der externe Auslöser (GPIO44, kein
 // RTC-Pin) wecken kann. WLAN und Bluetooth müssen dann schon aus sein.
 void powerOff(bool lightSleep);
+// Akku zu schwach (Neustart-Schleife): ohne Display und Kamera gleich in den Tiefschlaf.
+// Ein Klick auf die AI-Taste startet wieder (nach dem Laden).
+void powerOffLowBattery();  // kehrt nicht zurück
 
 // Display und SD-Karte teilen sich die CS-Leitung: Zugriffe gegenseitig ausschließen
 void lockDisplay();

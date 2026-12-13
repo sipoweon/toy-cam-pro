@@ -37,9 +37,9 @@ constexpr int kDotsPerMm = 8;   // 203 dpi
 constexpr img::Dither kLookDither[kLooks] = {img::Dither::Atkinson, img::Dither::Stucki,
                                              img::Dither::BlueNoise, img::Dither::Halftone};
 
-// Ab v14 (v15: Abreißrand in mm statt Punkten). Ältere Blöcke (3 Looks, alte Rasternummern) übersetzt settings::load().
+// Ab v14 (v15: Abreißrand in mm statt Punkten, v16: Auto-Aus). Ältere Blöcke (3 Looks, alte Rasternummern) übersetzt settings::load().
 struct Settings {
-  uint8_t version = 15;
+  uint8_t version = 16;
   Format format = Format::Screen;
   Look looks[kLooks] = {
       // Name = Rasterverfahren (fest, siehe kLookDither)
@@ -66,12 +66,15 @@ struct Settings {
   uint8_t shutterSound = 1;      // Auslöseton: 0 = aus, sonst Nummer in sound::name()
   uint8_t camMhz = 20;           // Kameratakt (8, 10, 16 oder 20 MHz)
   bool zoom = false;             // 2x: mittleres Viertel des Kamerabilds (nach dem Start aus)
-  uint8_t reserved0 = 0;         // frei (kurz "externer Auslöser", jetzt immer an)
+  uint8_t autoOffMin = 5;        // Auto-Aus nach so vielen Minuten ohne Bedienung (0 = nie). v16, vorher frei
 };
 
 // Wählbare Kameratakte: ganzzahlige Teiler von 80 MHz (kein Taktzittern)
 constexpr uint8_t kCamMhz[] = {8, 10, 16, 20};
 constexpr int kCamMhzCount = sizeof(kCamMhz) / sizeof(kCamMhz[0]);
+// Wählbare Zeiten fürs Auto-Aus in Minuten (0 = nie)
+constexpr uint8_t kAutoOffMin[] = {0, 2, 5, 10, 30};
+constexpr int kAutoOffCount = sizeof(kAutoOffMin) / sizeof(kAutoOffMin[0]);
 
 namespace settings {
 Settings& get();
@@ -90,6 +93,9 @@ const char* protoName(ProtoChoice p);
 const char* speedName(Speed s);
 const char* sdSaveName(SdSave v);
 int camMhzIndex(uint8_t mhz);  // Index in kCamMhz (unbekannt -> 10 MHz)
+int autoOffIndex(uint8_t min); // Index in kAutoOffMin (unbekannt -> 5 min)
+const char* autoOffName(int index);  // "Never", "5 min", ...
+uint32_t changeCount();        // zählt Änderungen (markDirty), z. B. vom Handy
 const char* orientName(Orient o);
 String exposureText(int stops);  // "+1", "-2", "0"
 uint8_t speedValue(Speed s);  // V5G-Befehl BD: Schrittzeit des Motors (größer = langsamer)

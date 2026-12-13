@@ -9,6 +9,7 @@ namespace settings {
 static Settings g_settings;
 static bool g_dirty = false;
 static uint32_t g_dirtyAt = 0;
+static uint32_t g_changes = 0;
 
 Settings& get() { return g_settings; }
 
@@ -166,6 +167,10 @@ void load() {
       if (tmp.version == 14) {  // gleicher Aufbau, nur der Abreißrand in mm
         tmp.feedMm = feedPxToMm(tmp.feedMm);
         tmp.version = 15;
+      }
+      if (tmp.version == 15) {  // gleicher Aufbau, das freie Byte wird zum Auto-Aus
+        tmp.autoOffMin = Settings().autoOffMin;
+        tmp.version = 16;
         g_dirty = true;
         g_dirtyAt = millis();
       }
@@ -193,6 +198,7 @@ void save() {
 }
 
 void markDirty() {
+  ++g_changes;
   g_dirty = true;
   g_dirtyAt = millis();
 }
@@ -229,6 +235,20 @@ const char* sdSaveName(SdSave v) {
     default: return "?";
   }
 }
+
+int autoOffIndex(uint8_t min) {
+  for (int i = 0; i < kAutoOffCount; ++i)
+    if (kAutoOffMin[i] == min) return i;
+  return 2;
+}
+
+const char* autoOffName(int index) {
+  static const char* const n[] = {"Never", "2 min", "5 min", "10 min", "30 min"};
+  static_assert(sizeof n / sizeof *n == kAutoOffCount, "Namen passen nicht zu kAutoOffMin");
+  return index >= 0 && index < kAutoOffCount ? n[index] : "?";
+}
+
+uint32_t changeCount() { return g_changes; }
 
 int camMhzIndex(uint8_t mhz) {
   for (int i = 0; i < kCamMhzCount; ++i)

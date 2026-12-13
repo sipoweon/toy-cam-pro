@@ -71,6 +71,7 @@ static const char* camClkName(int i) {
   static const char* n[] = {"8 MHz", "10 MHz", "16 MHz", "20 MHz"};
   return i >= 0 && i < kCamMhzCount ? n[i] : "?";
 }
+static const char* autoOffName(int i) { return settings::autoOffName(i); }
 static const char* zoomName(int i) { return i ? "2×" : "1×"; }
 static const char* orientName(int i) { return settings::orientName((Orient)i); }
 static const char* lookName(int i) { return settings::get().looks[i].name; }
@@ -126,6 +127,9 @@ static const Field kFields[] = {
     {"camclk", "Camera clock", "Camera", 0, kCamMhzCount - 1, 1, 0, "", false, camClkName,
      false, [](const Settings& s) { return settings::camMhzIndex(s.camMhz); },
      [](Settings& s, int v) { s.camMhz = kCamMhz[v]; }},
+    {"autooff", "Auto power-off", "Camera", 0, kAutoOffCount - 1, 1, 0, "", false, autoOffName,
+     false, [](const Settings& s) { return settings::autoOffIndex(s.autoOffMin); },
+     [](Settings& s, int v) { s.autoOffMin = kAutoOffMin[v]; }},
     {"protocol", "Printer protocol", "Camera", 0, (int)ProtoChoice::COUNT - 1, 1, 0, "", false, protoName,
      false, [](const Settings& s) { return (int)s.protocol; },
      [](Settings& s, int v) { s.protocol = (ProtoChoice)v; }},
@@ -144,6 +148,8 @@ static const char* fieldHint(const char* key) {
       {"format", "Full = exactly the viewfinder. Wide = two full frames side by side, makes a "
                  "long strip."},
       {"orient", "How you hold the camera. Rotates the controls and SD photos too."},
+      {"autooff", "Turns the camera off after this long without use, so it can't drain the "
+                  "battery in your bag. Printing and the phone page count as use."},
       {"camclk", "20 MHz = smoothest viewfinder. With image stripes go one step lower."},
   };
   for (const auto& h : k)

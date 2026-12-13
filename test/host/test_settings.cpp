@@ -20,7 +20,7 @@ int main(){
     S13 o{}; o.version=13; o.format=2; o.looks[0]={"Atkinson",0,0,1,12,1,true}; o.looks[1]={"Blue Noise",6,0,5,11,2,true}; o.looks[2]={"Halbton",7,1,0,13,0,true};
     o.preset=1; o.density=4; o.feed=60; o.speed=2; o.light=1; o.lcd=6; strcpy(o.addr,"AA:BB"); strcpy(o.pname,"MX06"); o.sd=1; o.ev=-2; o.orient=0; o.snd=false; o.mhz=16;
     put(o); reset(); settings::load(); puts("A"); dump(); auto&s=settings::get();
-    CHECK(s.version==15); CHECK(!strcmp(s.looks[0].name,"Atkinson")); CHECK(!strcmp(s.looks[1].name,"Stucki"));
+    CHECK(s.version==16); CHECK(!strcmp(s.looks[0].name,"Atkinson")); CHECK(!strcmp(s.looks[1].name,"Stucki"));
     CHECK(s.looks[2].dither==img::Dither::BlueNoise && s.looks[2].contrast==5); CHECK(s.looks[3].dither==img::Dither::Halftone);
     CHECK(s.preset==2); CHECK(s.format==Format::Wide); CHECK(s.density==4); CHECK(s.feedMm==8); CHECK(s.speed==Speed::Slow);
     CHECK(s.light==Light::Flash); CHECK(s.lcdLevel==6); CHECK(!strcmp(s.printerAddr,"AA:BB")); CHECK(!strcmp(s.printerName,"MX06"));
@@ -42,11 +42,11 @@ int main(){
     S13 o{}; o.version=7; o.format=1; o.looks[0]={"Natürlich",0,0,0,12,1,true}; o.looks[1]={"Knackig",0,0,3,12,2,true}; o.looks[2]={"Retro",2,0,0,10,0,false};
     o.preset=2; o.density=3; o.feed=80; o.speed=1; o.lcd=8; o.sd=2;
     put(o,offsetof(S13,fast)); reset(); settings::load(); puts("C"); dump(); auto&s=settings::get();
-    CHECK(s.version==15); CHECK(s.format==Format::Square); CHECK(s.orient==Orient::Quer); CHECK(s.camMhz==20); CHECK(s.shutterSound);
+    CHECK(s.version==16); CHECK(s.format==Format::Square); CHECK(s.orient==Orient::Quer); CHECK(s.camMhz==20); CHECK(s.shutterSound);
     CHECK(s.preset==0); CHECK(s.looks[0].contrast==0 && s.looks[2].dither==img::Dither::BlueNoise && s.looks[3].dither==img::Dither::Halftone);
   }
   { // D: kaputt / unbekannte Version -> Werkseinstellungen
-    S13 o{}; o.version=3; put(o); reset(); settings::load(); CHECK(settings::get().version==15 && !strcmp(settings::get().looks[1].name,"Stucki"));
+    S13 o{}; o.version=3; put(o); reset(); settings::load(); CHECK(settings::get().version==16 && !strcmp(settings::get().looks[1].name,"Stucki"));
   }
   { // E: v14 mit eigenen Namen/Rastern -> feste Looks, Tonwerte bleiben; Belichtung startet bei 0
     Settings n; snprintf(n.looks[3].name,sizeof n.looks[3].name,"Halbton"); snprintf(n.looks[0].name,sizeof n.looks[0].name,"Mein Look");
@@ -54,12 +54,19 @@ int main(){
     n.version=14; n.feedMm=120;  // v14: Abreißrand in Punkten
     g_nvsBlob.assign((const uint8_t*)&n,(const uint8_t*)&n+sizeof n); reset(); settings::load(); auto&s=settings::get();
     CHECK(!strcmp(s.looks[3].name,"Halftone")); CHECK(!strcmp(s.looks[0].name,"Atkinson") && s.looks[0].dither==img::Dither::Atkinson && s.looks[0].contrast==4);
-    CHECK(s.exposure==0); CHECK(s.shutterSound==3); CHECK(s.version==15); CHECK(s.feedMm==15);
+    CHECK(s.exposure==0); CHECK(s.shutterSound==3); CHECK(s.version==16); CHECK(s.feedMm==15);
   }
   { // F: v14 mit altem Standard 80 Punkte -> neuer Standard 5 mm; v15 bleibt wie gespeichert
     Settings n; n.version=14; n.feedMm=80;
     g_nvsBlob.assign((const uint8_t*)&n,(const uint8_t*)&n+sizeof n); reset(); settings::load(); CHECK(settings::get().feedMm==5);
     Settings m; m.feedMm=12; g_nvsBlob.assign((const uint8_t*)&m,(const uint8_t*)&m+sizeof m); reset(); settings::load(); CHECK(settings::get().feedMm==12);
+  }
+  { // G: v15 -> v16: das frühere freie Byte wird Auto-Aus (Standard 5 min), Rest bleibt
+    Settings n; n.version=15; n.autoOffMin=1; n.feedMm=12; n.density=4;
+    g_nvsBlob.assign((const uint8_t*)&n,(const uint8_t*)&n+sizeof n); reset(); settings::load(); auto&s=settings::get();
+    CHECK(s.version==16); CHECK(s.autoOffMin==5); CHECK(s.feedMm==12); CHECK(s.density==4);
+    Settings m; m.autoOffMin=30; g_nvsBlob.assign((const uint8_t*)&m,(const uint8_t*)&m+sizeof m); reset(); settings::load(); CHECK(settings::get().autoOffMin==30);
+    CHECK(settings::autoOffIndex(0)==0); CHECK(settings::autoOffIndex(7)==2); CHECK(!strcmp(settings::autoOffName(4),"30 min"));
   }
   printf("Migration: %d Fehler\n",fails); return fails!=0;
 }

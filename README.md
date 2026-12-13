@@ -221,7 +221,7 @@ is the number of queued photos. The ☰ icon turns orange while Wi-Fi is on.
 
 **Menu:** six cards – **Phone** (QR code), **Look**, **Image & Print** (Exposure, Format,
 Print density, Print speed, Tear-off margin 0–30 mm, Zoom 2x, Mirror, Upside down), **Camera**
-(Orientation, Shutter sound, Light, Display brightness, Camera clock, Power off), **SD card**
+(Orientation, Shutter sound, Light, Display brightness, Camera clock, Auto power-off, Power off), **SD card**
 and **Printer** (Test print, Feed paper, Print last image, Find printer, Protocol, Forget
 printer). Numbers open a page with big − / + buttons; for the look values the live viewfinder
 keeps running behind a slim − value + bar. Choices (look, format, sound …) open a list.
@@ -293,6 +293,16 @@ Hold the button 1 s to power off ("Powering off …" appears after 0.4 s; releas
 Display, Wi-Fi and Bluetooth go off and the ESP32 enters light sleep (~0.25 mA). A click on
 the AI button or the external button powers it on again – the camera restarts on release
 (GPIO0 is the boot pin; pressed during reset, the ESP32 would stay in flash mode).
+
+**Auto power-off:** without use the camera turns itself off after 5 minutes (Menu → Camera →
+Auto power-off: never / 2 / 5 / 10 / 30 min). 15 s before, the display dims; a touch or a
+button press keeps it on. Printing and the phone page count as use. A button that stays pressed
+(e.g. squeezed in a bag) neither keeps the camera on nor wakes it: when off, a press only counts
+if it is released within 3 s.
+
+**Empty battery:** when the battery is too weak to start (brownout, or three aborted starts in a
+row), the camera stays off without display and camera instead of restarting over and over.
+Charge it, then click the AI button.
 
 The battery charges over USB-C whether the camera is on or off (the charger chip does this on
 its own). The red power LED is wired to the always-on 3.3 V rail and draws about 0.3 mA even
@@ -421,6 +431,11 @@ provides a STEP model in their repo.
   where the time per frame goes every 5 s.
 - **Camera turns on right after power-off:** it wakes when GPIO0 or GPIO44 was LOW for at least
   30 ms. An external button must switch to GND and must not pull to GND at rest.
+- **Battery empty overnight:** usually the camera was switched on by accident in a bag and ran
+  until empty; auto power-off (above) prevents that. Off, it draws well under 1 mA.
+- **Display flickers when charging an empty battery:** the battery was too weak to start the
+  camera. Current firmware detects this and stays off; leave it on the charger for a while, then
+  click the AI button.
 - **Display stays dark after power-on:** holding the AI button (= BOOT) while plugging in USB
   or the battery starts the flash mode. Tap Reset.
 - **Boot time:** the serial monitor prints `[boot] …` lines with milliseconds since start

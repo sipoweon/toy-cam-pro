@@ -550,6 +550,7 @@ static const char* hintFor(const char* label) {
     return s.speed == Speed::Slow ? "more pulling force\nfor thick/sticker paper"
            : s.speed == Speed::Fast ? "finishes faster\nthin paper only"
                                     : "for normal thermal paper";
+  if (!strcmp(label, "Auto power-off")) return "turns off when unused\nsaves the battery";
   if (!strcmp(label, "Tear-off margin")) return "blank paper after the image\nfor tearing off";
   if (!strcmp(label, "Exposure")) return "shoot brighter / darker\napplies to all looks";
   if (!strcmp(label, "Format"))
@@ -694,6 +695,9 @@ static void buildMenu() {
       // Kamera startet in serviceWeb() neu
       choice("Camera clock", kCamMhzCount, [](int i) { return String(kCamMhz[i]) + " MHz"; },
              [] { return settings::camMhzIndex(S().camMhz); }, [](int i) { S().camMhz = kCamMhz[i]; }),
+      choice("Auto power-off", kAutoOffCount, [](int i) { return String(settings::autoOffName(i)); },
+             [] { return settings::autoOffIndex(S().autoOffMin); },
+             [](int i) { S().autoOffMin = kAutoOffMin[i]; }),
       action("Power off", [](int) { shutdown(); }),
 
       header("SD card"),
@@ -1747,6 +1751,44 @@ struct TouchEvent {
   int x, y, dx, dy;
   uint32_t downAt;  // wann der Finger aufgesetzt hat
 };
+// ------------------------------------------------------------ Auto-Aus ----
+// Ohne Bedienung schaltet die Kamera nach S().autoOffMin Minuten ab (sonst leert ein
+// versehentlicher Klick in der Tasche über Nacht den Akku). 15 s vorher wird das Display
+// dunkel; jede Berührung oder Taste hält sie an. Drucken, Auslöseton, Änderungen und
+// Seitenaufrufe vom Handy zählen auch als Bedienung.
+static uint32_t g_activityAt = 0;
+static bool g_autoOffDim = false;
+static constexpr uint32_t AUTO_OFF_WARN_MS = 15000;
+
+static void noteActivity() { g_activityAt = millis(); }
+
+static void autoOffTick() {
+  static uint32_t lastChanges = 0, lastViews = 0;
+  const uint32_t ch = settings::changeCount(), pv = web::pageViews();
+  const printer::Status st = printer::status();
+  if (ch != lastChanges || pv != lastViews || st.state == printer::State::Printing || st.queued > 0 ||
+      sound::busy()) {
+    lastChanges = ch;
+    lastViews = pv;
+    noteActivity();
+  }
+  const uint32_t limit = S().autoOffMin * 60000u;
+  const uint32_t idle = millis() - g_activityAt;
+  if (limit && idle >= limit) {
+    Serial.printf("[ui] Auto-Aus nach %u min ohne Bedienung\n", (unsigned)S().autoOffMin);
+    shutdown();
+  } else if (limit && idle >= limit - AUTO_OFF_WARN_MS) {
+    if (!g_autoOffDim) {
+      g_autoOffDim = true;
+      board::setBacklight(1);
+      toast("Turning off – tap to stay on");
+    }
+  } else if (g_autoOffDim) {
+    g_autoOffDim = false;
+    board::setBacklight(S().lcdLevel);
+  }
+}
+
 static TouchEvent g_touchEv[4];
 static int g_touchEvN = 0;
 static uint32_t g_touchDownAt = 0;
@@ -1754,6 +1796,7 @@ static uint32_t g_touchDownAt = 0;
 static void sampleTouch() {
   int x, y;
   const bool down = board::readTouch(x, y);
+  if (down != g_touchDown) noteActivity();  // nur Wechsel (Druck in der Tasche hält nicht wach)
   if (down) toView(x, y);  // ab hier alles in Koordinaten der (gedrehten) Ansicht
   if (down && !g_touchDown) {
     g_touchDown = true;
@@ -1809,6 +1852,7 @@ static void handleInput() {
   // wird dann verworfen).
   const bool btn = board::shutterDown();
   if (btn != g_btnLast && millis() - g_btnChange > 40) {
+    noteActivity();  // nur Wechsel: eine dauerhaft gedrückte Taste hält die Kamera nicht wach
     g_btnChange = millis();
     g_btnLast = btn;
     if (btn && g_btnArmed) {
@@ -1870,6 +1914,7 @@ void begin(bool cameraOk) {
   g_btnLast = board::shutterDown();
   g_btnArmed = !g_btnLast;
   g_btnChange = millis();
+  noteActivity();
   applyLightSetting();
 }
 
@@ -2004,6 +2049,7 @@ void loop() {
     if (st == printer::State::Printing) board::setRgb(0, 0, 40);
     else board::setRgb(0, 0, 0);
   }
+  autoOffTick();
   settings::loop();
 }
 

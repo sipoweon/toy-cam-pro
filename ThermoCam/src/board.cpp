@@ -282,16 +282,45 @@ static bool armUlpWake() {
 // wecken. Deshalb leichter Schlaf, aus dem jede der beiden Tasten weckt. Wie beim ULP zählt
 // erst ein Druck von POWER_ON_HOLD_MS, gestartet wird nach dem Loslassen (GPIO0 ist der
 // Boot-Pin). Braucht mehr Strom als der Tiefschlaf (der ESP32-S3 allein ~0,25 mA).
+//
+// Eine Taste, die länger als STUCK_MS gedrückt bleibt (in der Tasche eingeklemmt, Kabel
+// gegen Masse), ist kein Klick: Sie weckt dann nicht mehr bei jedem Durchlauf (das hielte
+// den ESP32 wach und leerte den Akku), sondern wird nur noch einmal pro Sekunde angesehen,
+// bis sie losgelassen ist. Die andere Taste weckt weiter sofort.
+static constexpr uint32_t STUCK_MS = 3000;
+
 [[noreturn]] static void lightSleepOff() {
   Serial.println("[board] aus (leichter Schlaf, ein Klick auf den Auslöser weckt)");
-  gpio_wakeup_enable((gpio_num_t)cfg::PIN_SHUTTER, GPIO_INTR_LOW_LEVEL);
-  gpio_wakeup_enable((gpio_num_t)cfg::PIN_SHUTTER_EXT, GPIO_INTR_LOW_LEVEL);
+  const gpio_num_t pins[2] = {(gpio_num_t)cfg::PIN_SHUTTER, (gpio_num_t)cfg::PIN_SHUTTER_EXT};
+  bool stuck[2] = {false, false};
   esp_sleep_enable_gpio_wakeup();
   for (;;) {
+    bool anyStuck = false;
+    for (int i = 0; i < 2; ++i) {
+      if (stuck[i]) gpio_wakeup_disable(pins[i]);
+      else gpio_wakeup_enable(pins[i], GPIO_INTR_LOW_LEVEL);
+      anyStuck |= stuck[i];
+    }
+    if (anyStuck) esp_sleep_enable_timer_wakeup(1000000);
+    else esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_TIMER);
     Serial.flush();
     esp_light_sleep_start();
+    for (int i = 0; i < 2; ++i)
+      if (stuck[i] && digitalRead(pins[i]) == HIGH) {
+        stuck[i] = false;
+        Serial.printf("[board] GPIO%d wieder frei\n", (int)pins[i]);
+      }
+    int p = -1;  // gedrückte Taste, die wecken darf
+    for (int i = 0; i < 2 && p < 0; ++i)
+      if (!stuck[i] && digitalRead(pins[i]) == LOW) p = i;
+    if (p < 0) continue;  // Zeitgeber oder Störimpuls
     const uint32_t t0 = millis();
-    while (shutterDown()) delay(10);
+    while (digitalRead(pins[p]) == LOW && millis() - t0 < STUCK_MS) delay(10);
+    if (digitalRead(pins[p]) == LOW) {
+      stuck[p] = true;
+      Serial.printf("[board] GPIO%d bleibt gedrückt: zählt nicht als Klick\n", (int)pins[p]);
+      continue;
+    }
     const bool longEnough = millis() - t0 >= cfg::POWER_ON_HOLD_MS;
     delay(50);  // Prellen abwarten
     if (longEnough) {
@@ -307,14 +336,30 @@ static bool armUlpWake() {
   }
 }
 
+// Akku zu schwach zum Starten: nur die Versorgung der Peripherie aus (der AW9523 schaltet
+// sie nach einem Reset selbst ein) und Tiefschlaf. Kein Display, keine Kamera, kein Funk,
+// sonst bricht die Spannung wieder ein und der Start beginnt von vorn (Display flackert).
+void powerOffLowBattery() {
+  lgfx::i2c::init(cfg::I2C_PORT, cfg::PIN_I2C_SDA, cfg::PIN_I2C_SCL);
+  auto id = lgfx::i2c::readRegister8(cfg::I2C_PORT, cfg::AW9523_ADDR, REG_ID, I2C_FREQ);
+  g_awOk = id.has_value() && id.value() == 0x23;
+  if (g_awOk) {
+    awOutputPin(cfg::AW_POWER, false);
+    awOutputPin(cfg::AW_MUTE, true);
+  }
+  powerOff(false);
+}
+
 void powerOff(bool lightSleep) {
   setBacklight(0);
   setLight(false);
   setRgb(0, 0, 0);
   setSpeaker(false);
   if (g_awOk) awBit(REG_OUT0 + cfg::AW_POWER / 8, cfg::AW_POWER % 8, false);
-  // Erst loslassen, sonst zählt der ULP das Halten zum Ausschalten als neuen Druck
-  while (shutterDown()) delay(10);
+  // Erst loslassen, sonst zählt der ULP das Halten zum Ausschalten als neuen Druck. Höchstens
+  // STUCK_MS warten: Eine dauerhaft gedrückte Taste darf den ESP32 nicht wach halten.
+  const uint32_t t0 = millis();
+  while (shutterDown() && millis() - t0 < STUCK_MS) delay(10);
   delay(50);  // Prellen abwarten
   if (lightSleep) lightSleepOff();
   if (armUlpWake()) {

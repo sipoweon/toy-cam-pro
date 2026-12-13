@@ -4,6 +4,7 @@
 // Core 0: BLE-Druckertask (Verbindung, Rastern in Druckauflösung, Senden),
 //         Web-Task (WLAN-Einstellungsseite fürs Handy, nur bei Bedarf aktiv)
 #include <Arduino.h>
+#include <Preferences.h>
 
 #include "src/board.h"
 #include "src/camera.h"
@@ -19,6 +20,41 @@
 #define FW_VERSION "dev"
 #endif
 
+// Neustart-Schleife bei leerem Akku: Display und Kamera ziehen beim Start so viel Strom,
+// dass die Spannung einbricht und der ESP32 neu startet (Display flackert, der Akku lädt
+// kaum). Jeder Start nach einem Spannungs-Reset zählt im Flash mit; nach 5 s Betrieb wird
+// der Zähler gelöscht. Brownout oder drei abgebrochene Starts in Folge: aus, ohne Display
+// und Kamera, bis nach dem Laden jemand die AI-Taste klickt.
+static constexpr uint8_t kMaxFailedBoots = 3;
+static bool g_bootCounted = false;
+
+static void bootGuard(esp_reset_reason_t reason) {
+  if (reason != ESP_RST_BROWNOUT && reason != ESP_RST_POWERON) return;  // Reset-Taste, Flashen, ...
+  Preferences p;
+  if (!p.begin("boot", false)) return;
+  const uint8_t n = p.getUChar("fail", 0);
+  if (reason == ESP_RST_BROWNOUT || n >= kMaxFailedBoots) {
+    p.putUChar("fail", 0);
+    p.end();
+    Serial.printf("[boot] Akku zu schwach (%s): bleibe aus. Laden, dann AI-Taste klicken.\n",
+                  reason == ESP_RST_BROWNOUT ? "Brownout" : "Neustart-Schleife");
+    board::powerOffLowBattery();
+  }
+  p.putUChar("fail", n + 1);
+  p.end();
+  g_bootCounted = true;
+}
+
+static void bootGuardDone() {
+  if (!g_bootCounted || millis() < 5000) return;
+  g_bootCounted = false;
+  Preferences p;
+  if (p.begin("boot", false)) {
+    p.putUChar("fail", 0);
+    p.end();
+  }
+}
+
 void setup() {
   Serial.begin(115200);
   // Startgrund: zweimal hintereinander POWERON heißt, der Start lief doppelt
@@ -29,6 +65,7 @@ void setup() {
   Serial.printf("\n[ThermoCam] %s, Start (%s) nach %lu ms\n", FW_VERSION,
                 r >= 0 && r < (int)(sizeof kReason / sizeof *kReason) ? kReason[r] : "?",
                 (unsigned long)millis());
+  bootGuard(esp_reset_reason());
 
   settings::load();
   board::begin();  // hält die Versorgung (Akku) und schaltet den Lautsprecher stumm
@@ -71,4 +108,7 @@ void setup() {
   Serial.printf("[boot] Start fertig nach %lu ms\n", (unsigned long)millis());
 }
 
-void loop() { ui::loop(); }
+void loop() {
+  ui::loop();
+  bootGuardDone();
+}
