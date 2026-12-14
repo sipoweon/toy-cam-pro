@@ -300,12 +300,14 @@ button press keeps it on. Printing and the phone page count as use. A button tha
 (e.g. squeezed in a bag) neither keeps the camera on nor wakes it: when off, a press only counts
 if it is released within 3 s.
 
-**Empty battery:** when the battery is too weak to start (brownout, or three aborted starts in a
+**Empty battery:** when the supply is too weak to start (brownout, or three aborted starts in a
 row), the camera stays off without display and camera instead of restarting over and over.
 Charge it, then click the AI button.
 
 The battery charges over USB-C whether the camera is on or off (the charger chip does this on
-its own). The red power LED is wired to the always-on 3.3 V rail and draws about 0.3 mA even
+its own). With USB plugged in, the camera runs from USB and the battery gets the full charge
+current of about 500 mA (set by R45 = 2 kΩ on the TP4059): a 1500 mAh battery is full after about
+4 hours, whatever the charger's wattage. The red power LED is wired to the always-on 3.3 V rail and draws about 0.3 mA even
 when off; desolder D6 or its resistor R43 (5.1 kΩ) to save that.
 
 ## Hardware mods
@@ -433,9 +435,11 @@ provides a STEP model in their repo.
   30 ms. An external button must switch to GND and must not pull to GND at rest.
 - **Battery empty overnight:** usually the camera was switched on by accident in a bag and ran
   until empty; auto power-off (above) prevents that. Off, it draws well under 1 mA.
-- **Display flickers when charging an empty battery:** the battery was too weak to start the
-  camera. Current firmware detects this and stays off; leave it on the charger for a while, then
-  click the AI button.
+- **Display flickers / camera restarts over and over:** on battery, the battery is too weak to
+  start. With USB plugged in the camera runs from USB (the battery only charges), so then the
+  charger or cable can't deliver a steady supply – try another one. Either way the firmware gives
+  up after three aborted starts and stays off (log: `Akku zu schwach`); click the AI button to try
+  again.
 - **Display stays dark after power-on:** holding the AI button (= BOOT) while plugging in USB
   or the battery starts the flash mode. Tap Reset.
 - **Boot time:** the serial monitor prints `[boot] …` lines with milliseconds since start
