@@ -76,7 +76,11 @@ jobs:
         with:
           files: dist/release/*
           generate_release_notes: true
+          # Keep the text written when creating the release; add the install notes below it
+          append_body: true
           body: |
+            ## Install
+
             **Easiest:** flash it from the browser – https://sipoweon.github.io/toy-cam-pro/
             (Chrome or Edge, USB cable, about a minute).
 
